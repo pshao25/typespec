@@ -2220,6 +2220,21 @@ namespace Microsoft.TypeSpec.Generator.Tests.Providers
                 && !m.Signature.Modifiers.HasFlag(MethodSignatureModifiers.Explicit)));
         }
 
+        [Test]
+        public void UpdateModifiersSynchronizesTypeIsPublic()
+        {
+            MockHelpers.LoadMockGenerator();
+            var typeProvider = new TestTypeProvider(name: "VisibilityType", ns: "Sample");
+
+            Assert.IsTrue(typeProvider.Type.IsPublic);
+
+            typeProvider.Update(modifiers: TypeSignatureModifiers.Internal | TypeSignatureModifiers.Class);
+            Assert.IsFalse(typeProvider.Type.IsPublic);
+
+            typeProvider.Update(modifiers: TypeSignatureModifiers.Public | TypeSignatureModifiers.Class);
+            Assert.IsTrue(typeProvider.Type.IsPublic);
+        }
+
         private sealed class TestInternalHelperProvider : InternalHelperProvider
         {
             protected override string BuildName() => nameof(TestInternalHelperProvider);

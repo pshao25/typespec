@@ -253,7 +253,7 @@ namespace Microsoft.TypeSpec.Generator.Providers
                 false,
                 DeclaringTypeProvider?.Type,
                 _arguments ??= GetTypeArguments(),
-                DeclarationModifiers.HasFlag(TypeSignatureModifiers.Public) && _arguments.All(t => t.IsPublic),
+                ComputeIsPublic(),
                 DeclarationModifiers.HasFlag(TypeSignatureModifiers.Struct),
                 BaseType,
                 IsEnum ? EnumUnderlyingType.FrameworkType : null);
@@ -973,6 +973,10 @@ namespace Microsoft.TypeSpec.Generator.Providers
             if (modifiers != null)
             {
                 _declarationModifiers = modifiers;
+                if (_type != null)
+                {
+                    _type.Update(isPublic: ComputeIsPublic());
+                }
             }
             if (relativeFilePath != null)
             {
@@ -1023,12 +1027,15 @@ namespace Microsoft.TypeSpec.Generator.Providers
             ResetConstructors();
             // serialization providers need to reflect the new type name/namespace
             _serializationProviders = null;
-            Type.Update(name: name, @namespace: @namespace);
+            Type.Update(name: name, @namespace: @namespace, isPublic: ComputeIsPublic());
             if (Type.Name != previousName || Type.Namespace != previousNamespace)
             {
                 OnIdentityUpdated(previousName, previousNamespace);
             }
         }
+
+        private bool ComputeIsPublic()
+            => DeclarationModifiers.HasFlag(TypeSignatureModifiers.Public) && (_arguments ??= GetTypeArguments()).All(t => t.IsPublic);
 
         /// <summary>
         /// Updates generated dependencies after a name or namespace change has resolved

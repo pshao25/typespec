@@ -933,5 +933,59 @@ namespace Microsoft.TypeSpec.Generator.Tests.Providers.ModelProviders
             Assert.IsInstanceOf<AutoPropertyBody>(discriminator.Body);
             Assert.AreEqual(MethodSignatureModifiers.Public, ((AutoPropertyBody)discriminator.Body).SetterModifiers);
         }
+
+        [Test]
+        public async Task FixedEnumDiscriminatorCustomizedAsInternalExtensibleStructAfterNamespaceChangeShouldBeInternal()
+        {
+            var usage = InputModelTypeUsage.Output | InputModelTypeUsage.Json;
+            var fixedEnum = InputFactory.StringEnum(
+                "warningReason",
+                [("quotaExceeded", "quotaExceeded")],
+                usage: usage,
+                isExtensible: false,
+                clientNamespace: "Sample");
+            var derivedModel = InputFactory.Model(
+                "quotaWarning",
+                usage: usage,
+                discriminatedKind: "quotaExceeded",
+                properties: [InputFactory.Property("reason", fixedEnum, isRequired: true, isDiscriminator: true)]);
+            var baseModelInput = InputFactory.Model(
+                "discoveryWarning",
+                usage: usage,
+                properties: [InputFactory.Property("reason", fixedEnum, isRequired: true, isDiscriminator: true)],
+                discriminatedModels: new Dictionary<string, InputModelType> { { "quotaExceeded", derivedModel } });
+
+            var mockGenerator = await MockHelpers.LoadMockGeneratorAsync(
+                inputModelTypes: [baseModelInput, derivedModel],
+                inputEnumTypes: [fixedEnum],
+                compilation: async () => await Helpers.GetCompilationFromDirectoryAsync());
+            mockGenerator.Object.AddVisitor(new MoveEnumsToModelsNamespaceVisitor());
+
+            var enumProvider = CodeModelGenerator.Instance.TypeFactory.CreateEnum(fixedEnum);
+            Assert.IsNotNull(enumProvider);
+            Assert.IsTrue(enumProvider!.DeclarationModifiers.HasFlag(TypeSignatureModifiers.Internal));
+            Assert.IsFalse(enumProvider.Type.IsPublic);
+
+            var baseModel = CodeModelGenerator.Instance.TypeFactory.CreateModel(baseModelInput);
+            Assert.IsNotNull(baseModel);
+
+            var discriminator = baseModel!.Properties.FirstOrDefault(p => p.Name == "Reason");
+            Assert.IsNotNull(discriminator);
+            Assert.AreEqual(MethodSignatureModifiers.Internal, discriminator!.Modifiers);
+            Assert.IsInstanceOf<AutoPropertyBody>(discriminator.Body);
+            Assert.AreEqual(MethodSignatureModifiers.Public, ((AutoPropertyBody)discriminator.Body).SetterModifiers);
+        }
+
+        private sealed class MoveEnumsToModelsNamespaceVisitor : LibraryVisitor
+        {
+            protected internal override EnumProvider? PreVisitEnum(InputEnumType enumType, EnumProvider? type)
+            {
+                if (type is not null && type.CustomCodeView is null && !type.Type.Namespace.EndsWith(".Models", StringComparison.Ordinal))
+                {
+                    type.Update(@namespace: $"{type.Type.Namespace}.Models");
+                }
+                return type;
+            }
+        }
     }
 }
